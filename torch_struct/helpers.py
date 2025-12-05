@@ -63,7 +63,7 @@ class _Struct:
             chart.append(c)
         return chart
 
-    def sum(self, logpotentials, lengths=None, _raw=False):
+    def sum(self, logpotentials, lengths=None, _raw=False, **kwargs):
         """
         Compute the (semiring) sum over all structures model.
 
@@ -71,28 +71,30 @@ class _Struct:
             logpotentials : generic params (see class)
             lengths: None or b long tensor mask
             _raw (bool) : return the unconverted semiring
+            **kwargs: Additional arguments passed to logpartition (e.g., use_linear_scan)
 
         Returns:
             v: b tensor of total sum
         """
-        v = self.logpartition(logpotentials, lengths)[0]
+        v = self.logpartition(logpotentials, lengths, **kwargs)[0]
         if _raw:
             return v
         return self.semiring.unconvert(v)
 
-    def marginals(self, logpotentials, lengths=None, _raw=False):
+    def marginals(self, logpotentials, lengths=None, _raw=False, **kwargs):
         """
         Compute the marginals of a structured model.
 
         Parameters:
             logpotentials : generic params (see class)
             lengths: None or b long tensor mask
+            **kwargs: Additional arguments passed to logpartition (e.g., use_linear_scan)
 
         Returns:
             marginals: b x (N-1) x C x C table
 
         """
-        v, edges = self.logpartition(logpotentials, lengths=lengths, force_grad=True)
+        v, edges = self.logpartition(logpotentials, lengths=lengths, force_grad=True, **kwargs)
         if _raw:
             all_m = []
             for k in range(v.shape[0]):

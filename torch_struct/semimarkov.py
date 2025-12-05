@@ -18,16 +18,43 @@ class SemiMarkov(_Struct):
         assert C == C2, "Transition shape doesn't match"
         return edge, batch, N, K, C, lengths
 
-    def logpartition(self, log_potentials, lengths=None, force_grad=False):
-        "Compute forward pass by linear scan"
+    def logpartition(self, log_potentials, lengths=None, force_grad=False, use_linear_scan=None):
+        """
+        Compute log partition function (forward algorithm).
 
+        Args:
+            log_potentials: (batch, N-1, K, C, C) edge potentials in log-space
+            lengths: (batch,) sequence lengths
+            force_grad: If True, force gradient computation even if not needed
+            use_linear_scan: Algorithm selection
+                - None (default): Auto-select based on state space size
+                - True: Use O(N) linear scan (_dp_standard) - Lower memory, better for large K*C
+                - False: Use O(log N) binary tree - Faster for small K*C
+
+        Returns:
+            v: Log partition function Z(x)
+            potentials: List of tensors for gradient computation
+        """
+        # Check and prepare potentials
+        log_potentials, batch, N, K, C, lengths = self._check_potentials(
+            log_potentials, lengths
+        )
+
+        # Auto-select algorithm if not specified
+        if use_linear_scan is None:
+            K_C_product = K * C
+            # Use linear scan for large state spaces (empirical threshold)
+            use_linear_scan = K_C_product > 200
+
+        # Dispatch to appropriate algorithm
+        if use_linear_scan:
+            return self._dp_standard(log_potentials, lengths, force_grad)
+
+        # Binary tree algorithm (original implementation below)
         # Setup
         semiring = self.semiring
         ssize = semiring.size()
         log_potentials.requires_grad_(True)
-        log_potentials, batch, N, K, C, lengths = self._check_potentials(
-            log_potentials, lengths
-        )
         log_N, bin_N = self._bin_length(N - 1)
         init = self._chart(
             (batch, bin_N, K - 1, K - 1, C, C), log_potentials, force_grad
